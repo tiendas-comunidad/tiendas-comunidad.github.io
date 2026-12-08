@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "mx.tiendascomunidad.app",
+      "sha256_cert_fingerprints": ["3B:6E:B9:8A:9F:60:CA:4F:D9:F6:21:7E:2A:2C:9D:A4:32:CB:A5:BD:33:1E:A3:B0:D6:F5:C6:A6:6B:1D:B9:1C"]
+    }
+  }
+]
