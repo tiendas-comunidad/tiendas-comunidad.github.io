@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#011B51">
+<title>Actualizar · Tiendas Comunidad</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;box-sizing:border-box;padding:24px;background:#011B51;color:#fff;font:16px system-ui,sans-serif;text-align:center}
+b{font-size:21px}span{opacity:.85;max-width:320px;line-height:1.4}
+i{display:block;width:min(280px,80vw);height:10px;border-radius:9px;background:rgba(255,255,255,.2);overflow:hidden}i u{display:block;height:100%;width:0;background:#fff;transition:width .3s}
+</style>
+</head>
+<body>
+<b id="t" role="status">Actualizando la app…</b><i><u id="p"></u></i><span id="s">Se abre sola al terminar. Lo que ya marcaste no se pierde.</span>
+<script>
+// Entrada directa a la versión publicada para celulares que siguen con una anterior a la 184, cuya actualización se queda colgada con
+// datos móviles. No usa la instalación del navegador: baja los archivos (con límite de espera, conservando lo ya bajado) y los pone
+// en lugar de los que entrega el service worker que ya tienen. Vive fuera de /devoluciones-tc/ para que ese service worker no la atienda. Solo toca los archivos de la app; las marcas están en otra base.
+(async function () {
+  var $ = function (i) { return document.getElementById(i); }, espera = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  async function bajar(u) {
+    const ac = new AbortController(); let t = 0; const vivo = () => { clearTimeout(t); t = setTimeout(() => ac.abort(), 15000); }; vivo();
+    try {
+      const r = await fetch(u, { cache: 'no-cache', signal: ac.signal }); if (!r.ok) throw new Error(r.status);
+      const P = [], l = r.body.getReader(); for (;;) { const { done, value } = await l.read(); if (done) break; P.push(value); vivo(); }
+      return new Response(new Blob(P), { headers: { 'Content-Type': r.headers.get('Content-Type') || '' } });
+    } finally { clearTimeout(t); }
+  }
+  const B = location.origin + '/devoluciones-tc/', url = u => new URL(u, B).href;
+  const num = k => +((/^tc-v(\d+)$/.exec(k) || [])[1] || 0);
+  for (let i = 0; ; i++) {
+    try {
+      const sw = await (await bajar(url('./sw.js?t=' + Date.now()))).text(), v = /^const V = '(tc-v\d+)';/m.exec(sw)[1];
+      const L = /^const APP = \[([^\]]*)\]/m.exec(sw)[1].split(',').map(x => x.trim().slice(1, -1)).filter(x => x.startsWith('./'));
+      const c = await caches.open(v), cola = []; for (const u of L) if (!(await c.match(url(u)))) cola.push(u);
+      let n = L.length - cola.length, mal = 0; const pinta = () => { $('p').style.width = Math.round(n * 100 / L.length) + '%'; }; pinta();
+      await Promise.all([1, 2, 3, 4].map(async () => {
+        while (cola.length) {
+          const u = cola.shift();
+          try {
+            const r = await bajar(url(u + '?v=' + v + (i ? '&i=' + Date.now() : '')));
+            if (u === './version.js' && !(await r.clone().text()).includes('APPV = ' + v.slice(4) + ';')) throw new Error('version vieja');
+            await c.put(url(u), r); n++; pinta();
+          } catch (e) { mal++; }
+        }
+      }));
+      if (mal) throw new Error('faltan');
+      for (const k of await caches.keys()) if (num(k) && num(k) < num(v)) { const d = await caches.open(k); for (const u of L) await d.put(url(u), await c.match(url(u))); }
+      $('p').style.width = '100%'; location.replace(B); return;
+    } catch (e) { $('s').textContent = 'La señal está débil. Sigue intentando sola; no cierres esta pantalla. Lo que ya marcaste no se pierde.'; await espera(Math.min(15000, 2000 * (i + 1))); }
+  }
+})();
+</script>
+</body>
+</html>
